@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.48.2
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.2
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.0
 	github.com/aws/smithy-go v1.28.11
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/time v0.16.0
