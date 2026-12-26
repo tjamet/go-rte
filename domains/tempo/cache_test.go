@@ -31,9 +31,12 @@ type fakeAPI struct {
 	// release, when non-nil, blocks each response until it is closed.
 	release chan struct{}
 
-	mu    sync.Mutex
-	calls []window
-	fail  int // status code to answer with instead, when non-zero
+	mu sync.Mutex
+	// latest, when non-zero, is the last day RTE has published: later days are
+	// not returned, as before the publication of tomorrow's colour.
+	latest Date
+	calls  []window
+	fail   int // status code to answer with instead, when non-zero
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -94,9 +97,12 @@ func (a *fakeAPI) payload(asked window, paris *time.Location) []byte {
 		Value     string `json:"value"`
 		Fallback  bool   `json:"fallback"`
 	}
+	a.mu.Lock()
+	latest := a.latest
+	a.mu.Unlock()
 	values := []wireValue{}
 	for d := asked.Lo; !d.After(asked.Hi); d = d.Add(1) {
-		if d.Before(a.earliest) || a.holes[d] {
+		if d.Before(a.earliest) || a.holes[d] || (!latest.IsZero() && d.After(latest)) {
 			continue
 		}
 		start, end := d.Range(paris)
@@ -310,6 +316,28 @@ func TestCacheRecordsAHoleAsAbsentAndAsksAboutItOnce(t *testing.T) {
 
 	assert.ErrorIs(t, err, ErrNoData)
 	assert.Equal(t, 1, api.callCount(), "a known hole is not asked about again")
+}
+
+// After the publication hour the horizon includes tomorrow, but RTE may be late.
+// Tomorrow missing from the answer is not a hole: it must be asked about again.
+func TestCacheDoesNotRecordAnUnpublishedTomorrowAsAbsent(t *testing.T) {
+	today, tomorrow := Date{2026, time.August, 10}, Date{2026, time.August, 11}
+	api, store := newFakeAPI(t), newMemoryStore()
+	api.latest = today
+	cache := newCache(t, api, store)
+
+	_, err := cache.Day(context.Background(), today)
+	require.NoError(t, err)
+	assert.False(t, store.has(tomorrow.Key()), "RTE had not published yet, so nothing is known about tomorrow")
+
+	api.mu.Lock()
+	api.latest = Date{}
+	api.mu.Unlock()
+
+	got, err := cache.Day(context.Background(), tomorrow)
+
+	require.NoError(t, err)
+	assert.Equal(t, colourFor(tomorrow), got.Colour)
 }
 
 func TestCacheLearnsTheFloorFromALeadingGap(t *testing.T) {

@@ -138,7 +138,9 @@ short max-age.
 Absence is cached too, as `{"absent":true}`, so a hole in the archive is asked
 about once rather than on every request. Pre-history is recorded as a single
 `floor.json` instead of thousands of absent days, and it survives a restart, so
-a fresh process does not rediscover it.
+a fresh process does not rediscover it. Days after the last one RTE returned are
+never recorded as absent when the gap reaches the horizon: tomorrow, fetched
+after 11:00 but before RTE publishes it, is asked about again.
 
 ## Tariff state at an instant
 

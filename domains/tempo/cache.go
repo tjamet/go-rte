@@ -258,7 +258,10 @@ func (c *Cache) run(f *fill, loc *time.Location) {
 //   - a day RTE did not mention is written as absent, so the hole is asked
 //     about once — except a leading gap, which means the window ran off the
 //     bottom of the archive and is recorded as the floor instead of as
-//     thousands of absent days.
+//     thousands of absent days;
+//   - a trailing gap that reaches the horizon is not written either: RTE may
+//     simply not have published those days yet, and recording them as absent
+//     would answer ErrNoData for ever, including once they become today.
 func (c *Cache) persist(ctx context.Context, w window, calendars Calendars, loc *time.Location) (map[Date]Day, error) {
 	found := make(map[Date]Day, w.days())
 	for _, day := range calendars.Days() {
@@ -272,9 +275,22 @@ func (c *Cache) persist(ctx context.Context, w window, calendars Calendars, loc 
 		}
 	}
 
+	// tailFrom is the first day of a trailing gap reaching the horizon; it stays
+	// past the window when there is no such gap.
+	tailFrom := w.Hi.Add(1)
+	if !w.Hi.Before(horizonAt(c.now(), loc)) {
+		tailFrom = w.Lo
+		if latest, ok := latestOf(found); ok {
+			tailFrom = latest.Add(1)
+		}
+	}
+
 	for d := w.Lo; !d.After(w.Hi); d = d.Add(1) {
 		if ok && d.Before(earliest) {
 			continue // the leading gap, already recorded as the floor
+		}
+		if !d.Before(tailFrom) {
+			continue // not published yet, which says nothing about the day
 		}
 		day, present := found[d]
 		if present && day.Fallback {
@@ -300,6 +316,16 @@ func earliestOf(days map[Date]Day) (Date, bool) {
 		}
 	}
 	return earliest, !earliest.IsZero()
+}
+
+func latestOf(days map[Date]Day) (Date, bool) {
+	var latest Date
+	for d := range days {
+		if latest.IsZero() || d.After(latest) {
+			latest = d
+		}
+	}
+	return latest, !latest.IsZero()
 }
 
 func (c *Cache) write(ctx context.Context, key string, e entry) error {
