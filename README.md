@@ -140,6 +140,25 @@ about once rather than on every request. Pre-history is recorded as a single
 `floor.json` instead of thousands of absent days, and it survives a restart, so
 a fresh process does not rediscover it.
 
+## Tariff state at an instant
+
+RTE publishes a colour per calendar day, but the tariff day runs from 06:00 to
+06:00, and the off-peak hours (HC, 22:00 to 06:00) belong to the tariff day
+that started the evening before. `tempo.StateAt` turns an instant and a colour
+lookup into the current day, colour, period and what follows:
+
+```go
+s := tempo.StateAt(time.Now(), loc, func(d tempo.Date) (tempo.Colour, bool) {
+	day, err := cache.Day(ctx, d)
+	return day.Colour, err == nil
+})
+// s.Colour, s.Period (tempo.HP or tempo.HC), s.PeriodEnd, s.NextPeriodColour ...
+```
+
+`tempo.TariffDayOf` gives just the tariff day. Boundaries are wall-clock time in
+`loc`, so the night of a DST change lasts 7 or 9 hours. A colour that is not
+published yet is reported through `NextKnown` / `NextPeriodKnown`, never guessed.
+
 ## Authentication seam
 
 Everything reaches RTE through an `auth.Authenticator`:
