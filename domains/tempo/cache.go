@@ -53,6 +53,10 @@ type Cache struct {
 	// WindowDays is how many days one fetch asks for; defaults to
 	// DefaultWindowDays.
 	WindowDays int
+	// PublishHour is the Paris hour (0..23) from which tomorrow's colour is
+	// served; defaults to the PublishHour constant (11). Zero and values outside
+	// 0..23 select the default, so midnight cannot be configured.
+	PublishHour int
 	// FillTimeout bounds a fill that outlives the request that started it;
 	// defaults to DefaultFillTimeout.
 	FillTimeout time.Duration
@@ -100,7 +104,7 @@ func (c *Cache) Day(ctx context.Context, d Date) (Day, error) {
 	if err != nil {
 		return Day{}, err
 	}
-	if horizon := horizonAt(c.now(), loc); d.After(horizon) {
+	if horizon := c.horizon(loc); d.After(horizon) {
 		return Day{}, fmt.Errorf("tempo: %s is after %s: %w", d, horizon, ErrBeyondHorizon)
 	}
 	floor, err := c.knownFloor(ctx)
@@ -192,7 +196,7 @@ func (c *Cache) fillFor(ctx context.Context, d Date, background bool) (*fill, er
 	if err != nil {
 		return nil, err
 	}
-	horizon := horizonAt(c.now(), loc)
+	horizon := c.horizon(loc)
 
 	// Plan twice: once ignoring the cache to learn which months the window could
 	// possibly touch, so they can be listed, and once for real.
@@ -278,7 +282,7 @@ func (c *Cache) persist(ctx context.Context, w window, calendars Calendars, loc 
 	// tailFrom is the first day of a trailing gap reaching the horizon; it stays
 	// past the window when there is no such gap.
 	tailFrom := w.Hi.Add(1)
-	if !w.Hi.Before(horizonAt(c.now(), loc)) {
+	if !w.Hi.Before(c.horizon(loc)) {
 		tailFrom = w.Lo
 		if latest, ok := latestOf(found); ok {
 			tailFrom = latest.Add(1)
@@ -476,6 +480,15 @@ func (c *Cache) now() time.Time {
 		return c.Now()
 	}
 	return time.Now()
+}
+
+// horizon is the latest servable day now, using the cache's publication hour.
+func (c *Cache) horizon(loc *time.Location) Date {
+	hour := c.PublishHour
+	if hour <= 0 || hour > 23 {
+		hour = PublishHour
+	}
+	return horizonAt(c.now(), loc, hour)
 }
 
 func (c *Cache) windowDays() int {

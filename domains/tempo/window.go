@@ -18,11 +18,11 @@ const DefaultWindowDays = 360
 const maxWindowDays = 366
 
 // horizonAt returns the latest day that may be served: today, or tomorrow once
-// Paris has reached the publication hour.
-func horizonAt(now time.Time, loc *time.Location) Date {
+// Paris has reached publishHour.
+func horizonAt(now time.Time, loc *time.Location, publishHour int) Date {
 	local := now.In(loc)
 	today := DateOf(local, loc)
-	if local.Hour() < PublishHour {
+	if local.Hour() < publishHour {
 		return today
 	}
 	return today.Add(1)

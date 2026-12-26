@@ -275,6 +275,36 @@ func TestCacheWithholdsTomorrowBeforeThePublicationHour(t *testing.T) {
 	assert.ErrorIs(t, err, ErrBeyondHorizon)
 }
 
+func TestCacheServesTomorrowFromAnEarlierConfiguredPublishHour(t *testing.T) {
+	paris := parisLocation(t)
+	api, store := newFakeAPI(t), newMemoryStore()
+	cache := newCache(t, api, store)
+	cache.Now = func() time.Time { return time.Date(2026, time.August, 10, 10, 0, 0, 0, paris) }
+	tomorrow := Date{2026, time.August, 11}
+
+	_, err := cache.Day(context.Background(), tomorrow)
+	assert.ErrorIs(t, err, ErrBeyondHorizon, "the default hour is 11")
+
+	cache.PublishHour = 10
+	got, err := cache.Day(context.Background(), tomorrow)
+	require.NoError(t, err)
+	assert.Equal(t, colourFor(tomorrow), got.Colour)
+}
+
+func TestCacheFallsBackToTheDefaultPublishHourWhenOutOfRange(t *testing.T) {
+	paris := parisLocation(t)
+	for _, hour := range []int{-1, 24} {
+		api, store := newFakeAPI(t), newMemoryStore()
+		cache := newCache(t, api, store)
+		cache.PublishHour = hour
+		cache.Now = func() time.Time { return time.Date(2026, time.August, 10, 10, 0, 0, 0, paris) }
+
+		_, err := cache.Day(context.Background(), Date{2026, time.August, 11})
+
+		assert.ErrorIs(t, err, ErrBeyondHorizon, "hour %d", hour)
+	}
+}
+
 // A degraded-mode value may still change, so it is served but never written.
 func TestCacheServesAFallbackDayWithoutCachingIt(t *testing.T) {
 	api, store := newFakeAPI(t), newMemoryStore()
